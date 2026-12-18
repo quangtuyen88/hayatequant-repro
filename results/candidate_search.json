@@ -1,0 +1,38 @@
+{
+  "blocks": 200000,
+  "G": 256,
+  "L": 5.0,
+  "tau": 2,
+  "rows": [
+    {
+      "bits_per_block": 2,
+      "codebook_size": 4,
+      "match_rate": 0.9999399781227112,
+      "excess_distortion": 1.5497207641601562e-06
+    },
+    {
+      "bits_per_block": 4,
+      "codebook_size": 16,
+      "match_rate": 0.9998700022697449,
+      "excess_distortion": 3.933906555175781e-06
+    },
+    {
+      "bits_per_block": 6,
+      "codebook_size": 64,
+      "match_rate": 0.9990800023078918,
+      "excess_distortion": 6.377696990966797e-05
+    },
+    {
+      "bits_per_block": 8,
+      "codebook_size": 256,
+      "match_rate": 0.9957299828529358,
+      "excess_distortion": 0.0006322860717773438
+    },
+    {
+      "bits_per_block": 10,
+      "codebook_size": 1024,
+      "match_rate": 0.9794399738311768,
+      "excess_distortion": 0.004731416702270508
+    }
+  ]
+}

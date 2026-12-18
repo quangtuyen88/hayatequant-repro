@@ -1,0 +1,222 @@
+{
+  "model": "Qwen/Qwen3-0.6B",
+  "window_tokens": 1024,
+  "rows": [
+    {
+      "case": "full",
+      "ppl": 12.874
+    },
+    {
+      "case": "tq",
+      "bits": 3,
+      "ppl": 2232.78
+    },
+    {
+      "case": "hq_key_heavy",
+      "bits": 3,
+      "ppl": 102.004
+    },
+    {
+      "case": "tq",
+      "bits": 4,
+      "ppl": 107.757
+    },
+    {
+      "case": "hq_key_heavy",
+      "bits": 4,
+      "ppl": 14.764
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 0,
+      "tq3": 476.995,
+      "hq3": 39.327
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 1,
+      "tq3": 13.651,
+      "hq3": 13.026
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 2,
+      "tq3": 13.564,
+      "hq3": 12.925
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 3,
+      "tq3": 13.264,
+      "hq3": 12.882
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 4,
+      "tq3": 13.452,
+      "hq3": 13.118
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 5,
+      "tq3": 16.812,
+      "hq3": 13.633
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 6,
+      "tq3": 13.097,
+      "hq3": 12.854
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 7,
+      "tq3": 12.921,
+      "hq3": 12.967
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 8,
+      "tq3": 12.929,
+      "hq3": 12.92
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 9,
+      "tq3": 13.159,
+      "hq3": 13.001
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 10,
+      "tq3": 13.426,
+      "hq3": 13.013
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 11,
+      "tq3": 12.893,
+      "hq3": 12.902
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 12,
+      "tq3": 12.884,
+      "hq3": 12.856
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 13,
+      "tq3": 12.881,
+      "hq3": 12.873
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 14,
+      "tq3": 12.842,
+      "hq3": 12.943
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 15,
+      "tq3": 13.18,
+      "hq3": 12.887
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 16,
+      "tq3": 12.895,
+      "hq3": 12.844
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 17,
+      "tq3": 13.026,
+      "hq3": 12.78
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 18,
+      "tq3": 12.918,
+      "hq3": 12.935
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 19,
+      "tq3": 12.97,
+      "hq3": 12.86
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 20,
+      "tq3": 12.998,
+      "hq3": 12.885
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 21,
+      "tq3": 12.97,
+      "hq3": 12.848
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 22,
+      "tq3": 12.972,
+      "hq3": 12.931
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 23,
+      "tq3": 12.885,
+      "hq3": 12.886
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 24,
+      "tq3": 12.867,
+      "hq3": 12.905
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 25,
+      "tq3": 12.944,
+      "hq3": 12.887
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 26,
+      "tq3": 13.196,
+      "hq3": 12.884
+    },
+    {
+      "case": "only_layer_quantized",
+      "layer": 27,
+      "tq3": 13.188,
+      "hq3": 12.879
+    },
+    {
+      "case": "first_1_layers_fp",
+      "bits": 3,
+      "tq": 67.292,
+      "hq": 15.918
+    },
+    {
+      "case": "first_1_layers_fp",
+      "bits": 4,
+      "tq": 15.808,
+      "hq": 13.687
+    },
+    {
+      "case": "first_2_layers_fp",
+      "bits": 3,
+      "tq": 46.146,
+      "hq": 14.728
+    },
+    {
+      "case": "first_2_layers_fp",
+      "bits": 4,
+      "tq": 15.441,
+      "hq": 13.594
+    }
+  ]
+}

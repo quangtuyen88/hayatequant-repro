@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "model": "Qwen/Qwen3-0.6B",
+    "dataset": "wikitext2",
+    "seq_len": 2048,
+    "stride": 1024,
+    "tokens": 4096,
+    "dtype": "float32",
+    "device": "cpu",
+    "head_dim": 128,
+    "torch": "2.15.0+cpu",
+    "gpu": null
+  },
+  "rows": [
+    {
+      "method": "full",
+      "avg_bits": null,
+      "ppl": 17.86115621477176,
+      "scored_tokens": 4095,
+      "seconds": 17.7,
+      "bytes_per_head_token": 512,
+      "kv_heads": 8,
+      "layers": 28,
+      "bytes_per_token_model": 114688,
+      "stored_bits_per_coord": 16.0
+    }
+  ]
+}

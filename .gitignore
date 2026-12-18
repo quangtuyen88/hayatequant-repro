@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.pylibs/
+models/
+paper.pdf
+paper.txt
+paper_raw.txt
+pages/
+*.log
+.ipynb_checkpoints/
+.DS_Store
