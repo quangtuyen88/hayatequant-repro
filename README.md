@@ -9,7 +9,75 @@
 > **Status**
 > - Level 1: the codec is implemented in PyTorch as fake quantization, which is enough to measure quality and distortion. Those are verified below.
 > - Level 2 (planned): packed storage and Triton/CUDA kernels for decode throughput.
-> - **The Qwen3-8B WikiText-2 numbers on a Colab GPU are pending.** All model numbers below are from **Qwen3-0.6B on CPU**, which is not one of the paper's seven models.
+> - **Qwen3-8B WikiText-2 on a Colab L4 GPU is done** (Section 0). The earlier CPU numbers from **Qwen3-0.6B** are kept in Sections 3 and 4.
+
+## 0. Qwen3-8B WikiText-2 on GPU (Colab NVIDIA L4)
+
+Setup matches the paper's Section 4.1: full WikiText-2 raw test split (**299,078 tokens**), bf16, 2048-token windows, stride 1024. Level-1 fake quantization (quality only, no packed kernels). Hardware: one NVIDIA L4 (24 GB) on Colab, torch 2.14.1+cu130, transformers 5.24.1. A100 and G4 both returned HTTP 503 (no capacity), so the run used an L4.
+
+![Qwen3-8B WikiText-2 PPL](assets/qwen3_8b_wikitext2_ppl.png)
+
+### Full test split, all layers quantized
+
+Files: `results/ppl_Qwen3-8B_wikitext2*.{json,md}`
+
+| method | K/V bits at 2 / 3 / 4 | 2 bits | 3 bits | 4 bits |
+|---|---|---|---|---|
+| FullKV (ours) | 16/16 | 8.6885 | 8.6885 | 8.6885 |
+| FullKV (paper, Table 8) | 16/16 | 8.687 | 8.687 | 8.687 |
+| TQ scalar reference (ours) | balanced | 51.0153 | 9.7642 | 8.8215 |
+| TQ (paper, Table 1) | balanced | 18.114 | 9.894 | 8.948 |
+| Scalar control, HQ split (ours) | 3/1 · 4/2 · 5/3 | 14.8628 | 9.0707 | 8.6972 |
+| HayateQuant (ours) | 3/1 · 4/2 · 5/3 | 19.5290 | 8.9876 | 8.6892 |
+| HayateQuant (paper, Table 1) | 3/1 · 4/2 · 5/3 | 18.836 | 8.993 | 8.673 |
+
+Balanced 3-bit HQ, K3/V3 (paper Table 4):
+
+| | K3/V3 | K4/V2 (key-heavy, default) |
+|---|---|---|
+| ours | 9.6058 | 8.9876 |
+| paper, Table 4 | 8.800 | 8.648 |
+
+What matches and what does not:
+- FullKV reproduces the paper almost exactly (8.6885 vs 8.687).
+- At 3 and 4 bits, HQ is within 0.02 of the paper (8.9876 vs 8.993; 8.6892 vs 8.673). At 2 bits HQ is 19.5290 vs 18.836.
+- HQ beats our TQ reference at 3 and 4 bits, as in the paper. At 2 bits our HQ (19.5290) is worse than our scalar control with the same K3/V1 split (14.8628). The paper also reports HQ slightly worse than TQ at 2 bits on Qwen3-8B (18.836 vs 18.114).
+- Our TQ reference is close to the paper at 3 bits (9.7642 vs 9.894) and 4 bits (8.8215 vs 8.948), but far worse at 2 bits (51.0153 vs 18.114). The HQ paper does not state TQ's scale rule or rotation details, so our TQ is a scalar reference of our own, not the authors' TQ implementation.
+- The balanced K3/V3 result (9.6058 vs paper 8.800) does not reproduce Table 4. The ordering does: key-heavy K4/V2 (8.9876) beats balanced K3/V3, as in the paper (8.648 vs 8.800).
+- Paper Table 4 lists K4/V2 as 8.648, while Table 1 lists 3-bit HQ as 8.993. We report both as printed.
+
+### Layer 0 kept uncompressed, first 32,768 test tokens
+
+The layer-0 runs use the first 32,768 tokens to save GPU time, so they are compared with an all-layers-quantized run on the **same** 32,768 tokens. Files: `results/ppl_Qwen3-8B_wikitext2_fp1*.{json,md}` and `results/tok32768/`.
+
+| method | 2 bits: all → L0 bf16 | 3 bits: all → L0 bf16 | 4 bits: all → L0 bf16 |
+|---|---|---|---|
+| FullKV | 8.4381 | 8.4381 | 8.4381 |
+| TQ scalar reference | 45.6854 → 10.6795 | 9.5616 → 8.7025 | 8.5874 → 8.4936 |
+| Scalar control, HQ split | 14.6931 → 11.0893 | 8.8664 → 8.5194 | 8.4304 → 8.4561 |
+| HayateQuant | 18.7568 → 10.6603 | 8.7134 → 8.5445 | 8.4420 → 8.4444 |
+| HQ balanced K3/V3 | – | 9.3427 → 8.6984 | – |
+
+Keeping layer 0 in bf16 raises the effective rate, averaged over 36 layers, from 2.125 / 3.125 / 4.125 to 2.510 / 3.483 / 4.455 bits per coordinate.
+
+![Layer-0 effect](assets/layer0_outlier_effect.png)
+
+Does layer 0 matter on Qwen3-8B? Yes, but much less than on Qwen3-0.6B at 3 bits:
+- At 3 bits, keeping layer 0 in bf16 moves HQ from 8.7134 to 8.5445 on Qwen3-8B (FullKV 8.4381). On Qwen3-0.6B the same change moves HQ from 381.21 to 25.72 (FullKV 21.44).
+- At 2 bits, layer 0 matters a lot on Qwen3-8B too: TQ drops from 45.6854 to 10.6795 and HQ from 18.7568 to 10.6603.
+- At 4 bits the effect is small. The scalar control is slightly worse with layer 0 in bf16 (8.4304 → 8.4561).
+- `--fp16-first-layers` is an extra diagnostic, not part of the paper's fixed HQ recipe.
+
+### Distortion on Qwen3-8B
+`bench_distortion.py --model Qwen/Qwen3-8B` only captures real KV tensors when `--model` is a local directory. With a Hub id it silently evaluates only the synthetic Gaussian and heavy-tailed sets (`results/distortion_Qwen3-8B.{json,md}`). Real-KV distortion for Qwen3-8B was therefore **not** measured.
+
+### Bug fixed for GPU
+On the first GPU run, FullKV finished (8.6885), then the first quantized method failed with:
+`RuntimeError: Expected all tensors to be on the same device, but got mat2 is on cpu, different from other tensors on cuda:0`
+The codec builds its rotation and codebooks on CPU, and the earlier tests ran on CPU only. `KVCodec.roundtrip_kv` now moves the codec to the KV tensors' device on first use. All 30 tests still pass.
+
+### Cost
+Colab L4 from 00:14 to 01:32 (UTC+7) on 2026-12-19, about 2 h 18 min including setup, the failed first attempt and all reruns. Balance went from 263.69 to 257.76 CU, so **5.93 CU** were spent. The VM was released after results were downloaded and verified.
 
 ## What the paper proposes
 
@@ -40,7 +108,7 @@ HayateQuant (HQ) compresses the KV cache. It keeps TurboQuant's (TQ) data-free r
 
 Not implemented: Adaptive HQ (Sec. 3.5) and packed serving kernels.
 
-## Results (measured locally, CPU)
+## Results (measured locally, CPU, Qwen3-0.6B)
 
 ### 1. Candidate-table search vs exhaustive search
 200,000 synthetic projected-sphere blocks, b = 2, 256×256 grid, τ = 2 (`results/candidate_search.md`).
@@ -150,7 +218,8 @@ For a quicker run add `--max-tokens 32768`. For the layer-0 variant add `--fp16-
 | `eval_ppl.py` | WikiText-2 / C4 PPL and logical KV memory. Checks imports before downloading weights |
 | `run_colab_qwen3_8b.py` | Colab runner for Qwen3-8B |
 | `diag_fast.py` | Per-layer sensitivity diagnostic |
-| `results/` | Measured JSON/MD reports |
+| `results/` | Measured JSON/MD reports (Qwen3-8B GPU files are prefixed `ppl_Qwen3-8B_`) |
+| `assets/` | Charts for the Qwen3-8B results |
 | `codebooks/` | Cached synthetic codebooks (d = 128 and d = 64) |
 
 ## License

@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "model": "Qwen/Qwen3-8B",
+    "dataset": "wikitext2",
+    "seq_len": 2048,
+    "stride": 1024,
+    "tokens": 32768,
+    "dtype": "bfloat16",
+    "device": "cuda",
+    "head_dim": 128,
+    "fp16_first_layers": 0,
+    "torch": "2.14.1+cu130",
+    "gpu": "NVIDIA L4"
+  },
+  "rows": [
+    {
+      "method": "hq",
+      "avg_bits": 3,
+      "fp16_first_layers": 0,
+      "ppl": 9.342738406531256,
+      "scored_tokens": 32767,
+      "seconds": 56.5,
+      "bytes_per_head_token": 100.0,
+      "kv_heads": 8,
+      "layers": 36,
+      "effective_bytes_per_head_token": 100.0,
+      "bytes_per_token_model": 28800.0,
+      "stored_bits_per_coord": 3.125,
+      "effective_bits_per_coord": 3.125,
+      "split": "balanced",
+      "search": "candidate"
+    }
+  ]
+}

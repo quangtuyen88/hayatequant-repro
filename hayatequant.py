@@ -234,6 +234,17 @@ class RoleCodec:
             self.table.table = self.table.table.to(device)
         self.device = device
 
+    def to(self, device):
+        """Move rotation, codebook and candidate table to `device` (e.g. when KV states are on GPU)."""
+        device = torch.device(device)
+        if device != self.W.device:
+            self.W = self.W.to(device)
+            self.C = self.C.to(device)
+            if self.table is not None:
+                self.table.table = self.table.table.to(device)
+            self.device = device
+        return self
+
     def assign(self, z: torch.Tensor, search: Optional[str] = None) -> torch.Tensor:
         search = search or self.search
         N = z.shape[0]
@@ -338,6 +349,9 @@ class KVCodec:
 
     def roundtrip_kv(self, k: torch.Tensor, v: torch.Tensor):
         shape_k, shape_v = k.shape, v.shape
+        if self.key.W.device != k.device:
+            self.key.to(k.device)
+            self.value.to(k.device)
         kf = k.reshape(-1, shape_k[-1]).float()
         vf = v.reshape(-1, shape_v[-1]).float()
         return self.key.roundtrip(kf).reshape(shape_k), self.value.roundtrip(vf).reshape(shape_v)
