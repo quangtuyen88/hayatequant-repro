@@ -1,0 +1,12 @@
+{
+  "method": "tq",
+  "bits": 2,
+  "tq_scale": "rms",
+  "rotation": "rand_hadamard",
+  "slice": "full",
+  "name": "full_tq_rms_randhad_2bit",
+  "ppl": 21.549036729594288,
+  "scored_tokens": 299077,
+  "tokens": 299078,
+  "seconds": 339.7
+}

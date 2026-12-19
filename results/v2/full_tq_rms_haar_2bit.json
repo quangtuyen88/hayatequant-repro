@@ -1,0 +1,12 @@
+{
+  "method": "tq",
+  "bits": 2,
+  "tq_scale": "rms",
+  "rotation": "haar",
+  "slice": "full",
+  "name": "full_tq_rms_haar_2bit",
+  "ppl": 53.34695190886864,
+  "scored_tokens": 299077,
+  "tokens": 299078,
+  "seconds": 341.1
+}

@@ -1,0 +1,14 @@
+{
+  "method": "hq",
+  "bits": 2,
+  "split": "K3/V1",
+  "fp16_layers": [
+    2
+  ],
+  "slice": "first 32768",
+  "name": "tok32768_hq_2bit_skip2",
+  "ppl": 17.290701987780583,
+  "scored_tokens": 32767,
+  "tokens": 32768,
+  "seconds": 54.9
+}

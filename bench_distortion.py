@@ -66,7 +66,7 @@ def main():
     Hv = torch.randn(8192, 128, generator=g); Hv[:, [10]] *= 8
     evaluate("heavy_tailed_outliers", Hk, Hv, rows)
     meta = {}
-    if a.model and os.path.exists(a.model):
+    if a.model:  # local directory or Hugging Face Hub id (Hub ids used to be skipped silently)
         ks, vs, n = capture_real_kv(a.model, a.tokens)
         meta = {"real_model": a.model, "real_tokens": n, "layers_captured": [li for li, _ in ks]}
         K = torch.cat([k for _, k in ks]); V = torch.cat([v for _, v in vs])

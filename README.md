@@ -25,10 +25,14 @@ Files: `results/ppl_Qwen3-8B_wikitext2*.{json,md}`
 |---|---|---|---|---|
 | FullKV (ours) | 16/16 | 8.6885 | 8.6885 | 8.6885 |
 | FullKV (paper, Table 8) | 16/16 | 8.687 | 8.687 | 8.687 |
-| TQ scalar reference (ours) | balanced | 51.0153 | 9.7642 | 8.8215 |
+| TQ reference, earlier version (LS + reassignment scale, Haar) | balanced | 51.0153 | 9.7642 | 8.8215 |
+| TQ reference, RMS scale s = fp16(s0), Haar (paper Sec. 2) | balanced | 53.3470 | not rerun | not rerun |
+| TQ reference, RMS scale, randomized Hadamard | balanced | 21.5490 | not rerun | not rerun |
 | TQ (paper, Table 1) | balanced | 18.114 | 9.894 | 8.948 |
-| Scalar control, HQ split (ours) | 3/1 · 4/2 · 5/3 | 14.8628 | 9.0707 | 8.6972 |
-| HayateQuant (ours) | 3/1 · 4/2 · 5/3 | 19.5290 | 8.9876 | 8.6892 |
+| Scalar control, HQ split, earlier version (unmatched rotation) | 3/1 · 4/2 · 5/3 | 14.8628 | 9.0707 | 8.6972 |
+| Scalar control, HQ split, **matched rotation** (fixed) | 3/1 · 4/2 · 5/3 | 19.0286 | 9.1484 | not rerun |
+| HayateQuant (ours, rotation seed 0) | 3/1 · 4/2 · 5/3 | 19.5290 | 8.9876 | 8.6892 |
+| HayateQuant, rotation seed 10 | 3/1 | 17.5006 | – | – |
 | HayateQuant (paper, Table 1) | 3/1 · 4/2 · 5/3 | 18.836 | 8.993 | 8.673 |
 
 Balanced 3-bit HQ, K3/V3 (paper Table 4):
@@ -38,13 +42,13 @@ Balanced 3-bit HQ, K3/V3 (paper Table 4):
 | ours | 9.6058 | 8.9876 |
 | paper, Table 4 | 8.800 | 8.648 |
 
-What matches and what does not:
-- FullKV reproduces the paper almost exactly (8.6885 vs 8.687).
-- At 3 and 4 bits, HQ is within 0.02 of the paper (8.9876 vs 8.993; 8.6892 vs 8.673). At 2 bits HQ is 19.5290 vs 18.836.
-- HQ beats our TQ reference at 3 and 4 bits, as in the paper. At 2 bits our HQ (19.5290) is worse than our scalar control with the same K3/V1 split (14.8628). The paper also reports HQ slightly worse than TQ at 2 bits on Qwen3-8B (18.836 vs 18.114).
-- Our TQ reference is close to the paper at 3 bits (9.7642 vs 9.894) and 4 bits (8.8215 vs 8.948), but far worse at 2 bits (51.0153 vs 18.114). The HQ paper does not state TQ's scale rule or rotation details, so our TQ is a scalar reference of our own, not the authors' TQ implementation.
-- The balanced K3/V3 result (9.6058 vs paper 8.800) does not reproduce Table 4. The ordering does: key-heavy K4/V2 (8.9876) beats balanced K3/V3, as in the paper (8.648 vs 8.800).
-- Paper Table 4 lists K4/V2 as 8.648, while Table 1 lists 3-bit HQ as 8.993. We report both as printed.
+What matches and what does not (updated after the audit of 2026-12-19, see "Audit fixes" below):
+- FullKV reproduces the paper within 0.002 (8.6885 vs 8.687).
+- At 3 and 4 bits, HQ is within 0.02 of the paper (8.9876 vs 8.993; 8.6892 vs 8.673).
+- At 2 bits, HQ with rotation seed 0 is 19.5290, against 18.836 in Table 1 and 19.019 in the authors' rebuttal rerun of K3/V1. With rotation seed 10, the same HQ gets **17.5006**. So 2-bit HQ on Qwen3-8B depends strongly on the rotation seed, and a single seed cannot be compared closely with the paper.
+- The earlier scalar control was **not** matched: for roles above 2 bits it used a signed Hadamard rotation instead of HQ's folded rotation, while the rebuttal's control uses identical rotations. With the rotation fixed, the 2-bit scalar control is **19.0286**, close to HQ's 19.5290 (seed 0), not 14.8628. The earlier statement that a scalar control beats 2-bit HQ by about 4.7 PPL was caused by that mismatch. At 3 bits the matched scalar control is 9.1484, and HQ (8.9876) is still better.
+- TQ: the paper's Section 2 states TQ's scale, s = fp16(s0) with s0 = ‖y‖/√d. The earlier TQ reference instead used a least-squares scale with reassignment. At 2 bits, the RMS scale with dense Haar gives 53.3470, so the scale rule does not explain the gap to the paper's 18.114. With the RMS scale and a randomized Hadamard rotation (the rebuttal calls TQ "the randomized-Hadamard scalar reference") it drops to **21.5490**. The rotation matters far more than the scale at 2 bits.
+- Balanced K3/V3: ours is 9.6058, against 8.800 in Table 4. The rebuttal says the original rotation/allocation study (Table 4) used a **subset** of the WikiText-2 test split, which also explains why Table 4's K4/V2 (8.648) is below full-split FullKV (8.687). On the full test split, the rebuttal reports Qwen3-8B balanced K3/V3 at 9.8469 (exhaustive search) and 9.8600 (candidate search), with Haar rotations. Our 9.6058 is therefore not worse than the authors' full-test result. The ordering holds: key-heavy K4/V2 (8.9876) beats balanced K3/V3.
 
 ### Layer 0 kept uncompressed, first 32,768 test tokens
 
@@ -68,8 +72,33 @@ Does layer 0 matter on Qwen3-8B? Yes, but much less than on Qwen3-0.6B at 3 bits
 - At 4 bits the effect is small. The scalar control is slightly worse with layer 0 in bf16 (8.4304 → 8.4561).
 - `--fp16-first-layers` is an extra diagnostic, not part of the paper's fixed HQ recipe.
 
+### Which layers matter at 2 bits (first 32,768 test tokens)
+
+2-bit HQ (K3/V1), selected layers kept in bf16 (`--fp16-layers`). Same 32,768-token slice as the table above. Files: `results/v2/tok32768_hq_2bit_skip*.json`.
+
+| layers kept in bf16 | 2-bit HQ PPL |
+|---|---:|
+| none | 18.7568 |
+| layer 2 only | 17.2907 |
+| layer 0 only | 10.6603 |
+| layers 0–1 | 10.5030 |
+| layers 0–2 | 10.4524 |
+| FullKV | 8.4381 |
+
+Keeping only layer 2 uncompressed barely helps (18.76 → 17.29). Keeping layer 0 uncompressed does most of the work (→ 10.66). Adding layers 1 and 2 on top of layer 0 helps only a little more (→ 10.50 and → 10.45).
+
 ### Distortion on Qwen3-8B
-`bench_distortion.py --model Qwen/Qwen3-8B` only captures real KV tensors when `--model` is a local directory. With a Hub id it silently evaluates only the synthetic Gaussian and heavy-tailed sets (`results/distortion_Qwen3-8B.{json,md}`). Real-KV distortion for Qwen3-8B was therefore **not** measured.
+Earlier, `bench_distortion.py` only captured real KV tensors when `--model` was a local directory, so real-KV distortion for Qwen3-8B was not measured. This is fixed, and the rerun captured real KV from `Qwen/Qwen3-8B` (2,048 WikiText-2 tokens, layers 0, 1, 18 and 35; `results/v2/distortion_Qwen3-8B_real.{json,md}`). Key relative MSE at 2-bit K3:
+
+| keys | HQ K3 | matched scalar K3 |
+|---|---:|---:|
+| layer 0 | 0.02504 | 0.02222 |
+| layer 1 | 0.02657 | 0.03020 |
+| layer 18 | 0.02845 | 0.03239 |
+| layer 35 | 0.02830 | 0.03165 |
+| all captured layers | 0.02529 | 0.02313 |
+
+On layer-0 keys the matched scalar control still has slightly lower K3 error than HQ, while HQ is better on the other captured layers. At 3-bit K4/V2, HQ has lower error than the matched scalar control on both keys and values.
 
 ### Bug fixed for GPU
 On the first GPU run, FullKV finished (8.6885), then the first quantized method failed with:
@@ -77,7 +106,18 @@ On the first GPU run, FullKV finished (8.6885), then the first quantized method 
 The codec builds its rotation and codebooks on CPU, and the earlier tests ran on CPU only. `KVCodec.roundtrip_kv` now moves the codec to the KV tensors' device on first use. All 30 tests still pass.
 
 ### Cost
-Colab L4 from 00:14 to 01:32 (UTC+7) on 2026-12-19, about 2 h 18 min including setup, the failed first attempt and all reruns. Balance went from 263.69 to 257.76 CU, so **5.93 CU** were spent. The VM was released after results were downloaded and verified.
+Colab L4 from 00:14 to 02:32 (UTC+7) on 2026-12-19, about 2 h 18 min including setup, the failed first attempt and all reruns. Balance went from 263.69 to 257.76 CU, so **5.93 CU** were spent. The VM was released after results were downloaded and verified.
+
+Targeted rerun after the audit: Colab L4 from 17:53 to 18:45 (UTC+7) on 2026-12-19, including the GPU codebook refit. Balance went from 457.76 to 455.76 CU, so **2.00 CU** were spent. The VM was stopped after the downloads were verified, and no Colab session remained active.
+
+### Audit fixes (2026-12-19)
+An external review (Gemini 4 Neon), checked line by line against the paper, the rebuttal and the code, found these problems. All are fixed in this commit:
+- **Scalar control rotation.** `hq_scalar` built its folded rotation with block size b = 1, which reduces to a signed Hadamard transform for roles above 2 bits. It now reuses HQ's own rotation for each role (b = 2 folded above 2 bits, dense Haar at 2 bits or fewer).
+- **TQ scale.** Added the RMS scale s = fp16(s0) and made it the default for `tq` (`--tq-scale ls` restores the earlier reference). Added `--tq-rotation rand_hadamard`.
+- **`bench_distortion.py`** now captures real KV for Hub model ids.
+- **Codebooks.** `cb_b1_bits5` (scalar K5) had 12.3% excess distortion against exact Lloyd-Max; it is now the exact solution. `cb_b2_bits10` (HQ K5) was refit on the GPU with 2M samples; its distortion on a held-out 1M-sample set fell from 0.002261 to 0.001985 per coordinate. These affect only 4-bit keys of the scalar control and HQ. The 4-bit PPL numbers above were measured with the old codebooks and were not rerun.
+- **Tests.** `test_b1_block_codec_equals_scalar_path` compared the codec with itself; it now checks against an independent per-coordinate scalar reference. Added tests that the scalar control shares HQ's rotations and that the TQ RMS scale equals s0. 32 tests pass.
+- **Layer selection.** Added `--fp16-layers` (for example `--fp16-layers 2` or `0,1`) to keep chosen layers uncompressed.
 
 ## What the paper proposes
 
@@ -99,11 +139,11 @@ HayateQuant (HQ) compresses the KV cache. It keeps TurboQuant's (TQ) data-free r
 | Item | Choice in this repo | Source |
 |---|---|---|
 | Candidate grid G, range L, shortlist τ | 256, 5.0, 2 | Authors' rebuttal (OpenReview discussion), not the submission PDF |
-| Lloyd samples / restarts / seed | max(20,000, 300·K) / 4 / fixed | Not specified. Codebooks are cached in `codebooks/` (88 KB) |
+| Lloyd samples / restarts / seed | max(20,000, 300·K) / 4 / fixed | Not specified. Codebooks are cached in `codebooks/` (56,271 bytes) |
 | Numerical tolerance ε (App. A.3) | 1e-6 | Not specified |
 | Rotation seeds | 0 for keys, 1 for values | Not specified |
-| TQ reference | Dense Haar, balanced bits, least-squares scale on K and V | TQ's scale rule is not stated in the HQ paper |
-| Matched scalar control `hq_scalar` | b = 1 with HQ's K/V split and NC/LS scales | Rebuttal's component control |
+| TQ reference | Dense Haar, balanced bits, RMS scale s = fp16(s0) on K and V (since 2026-12-19; earlier runs used LS + reassignment) | Paper Sec. 2 states s = fp16(s0). The rebuttal calls TQ the randomized-Hadamard scalar reference, available with `--tq-rotation rand_hadamard` |
+| Matched scalar control `hq_scalar` | b = 1 with HQ's K/V split, NC/LS scales and HQ's rotations (fixed 2026-12-19) | Rebuttal's component control ("identical rotations") |
 | Revised manuscript (Appendix D, Nov 2026) | Not used | OpenReview returned HTTP 403 to our download attempts |
 
 Not implemented: Adaptive HQ (Sec. 3.5) and packed serving kernels.
@@ -137,7 +177,7 @@ Qwen3-0.6B, layers 0, 1, 14 and 27, 2,048 WikiText-2 tokens, 65,536 vectors per 
 | 4 | HQ balanced | 4/4 | 0.00628 | 0.00764 |
 | 4 | TQ | 4/4 | 0.00786 | 0.00915 |
 
-On Gaussian and heavy-tailed synthetic data, the joint b = 2 codebook has lower distortion than the matched scalar control at 2, 3 and 4 bits.
+On Gaussian synthetic data, the joint b = 2 codebook has lower distortion than the scalar control at 2, 3 and 4 bits. On heavy-tailed synthetic data at 2-bit K3/V1, the joint codebook's value error is slightly higher (0.36737 vs 0.35883). These rows were measured before the scalar-control rotation fix.
 
 ### 3. WikiText-2 PPL, Qwen3-0.6B (first 8,192 test tokens, fp32, CPU, 2048/1024 windows)
 
@@ -193,7 +233,7 @@ python -m pytest -q test_hayatequant.py
 Distortion and candidate search:
 ```bash
 python bench_candidate.py
-python bench_distortion.py --model Qwen/Qwen3-0.6B
+python bench_distortion.py --model Qwen/Qwen3-0.6B   # Hub id or local directory
 ```
 
 PPL on CPU with a small model:

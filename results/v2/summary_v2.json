@@ -1,0 +1,104 @@
+[
+  {
+    "method": "hq_scalar_matched",
+    "bits": 2,
+    "split": "K3/V1",
+    "slice": "full",
+    "name": "full_hq_scalar_matched_2bit",
+    "ppl": 19.028591015139426,
+    "scored_tokens": 299077,
+    "tokens": 299078,
+    "seconds": 429.1
+  },
+  {
+    "method": "tq",
+    "bits": 2,
+    "tq_scale": "rms",
+    "rotation": "haar",
+    "slice": "full",
+    "name": "full_tq_rms_haar_2bit",
+    "ppl": 53.34695190886864,
+    "scored_tokens": 299077,
+    "tokens": 299078,
+    "seconds": 341.1
+  },
+  {
+    "method": "tq",
+    "bits": 2,
+    "tq_scale": "rms",
+    "rotation": "rand_hadamard",
+    "slice": "full",
+    "name": "full_tq_rms_randhad_2bit",
+    "ppl": 21.549036729594288,
+    "scored_tokens": 299077,
+    "tokens": 299078,
+    "seconds": 339.7
+  },
+  {
+    "method": "hq_scalar_matched",
+    "bits": 3,
+    "split": "K4/V2",
+    "slice": "full",
+    "name": "full_hq_scalar_matched_3bit",
+    "ppl": 9.1484081495327,
+    "scored_tokens": 299077,
+    "tokens": 299078,
+    "seconds": 404.8
+  },
+  {
+    "method": "hq",
+    "bits": 2,
+    "seed": 10,
+    "slice": "full",
+    "name": "full_hq_2bit_seed10",
+    "ppl": 17.500570011523788,
+    "scored_tokens": 299077,
+    "tokens": 299078,
+    "seconds": 523.4
+  },
+  {
+    "method": "hq",
+    "bits": 2,
+    "split": "K3/V1",
+    "fp16_layers": [
+      2
+    ],
+    "slice": "first 32768",
+    "name": "tok32768_hq_2bit_skip2",
+    "ppl": 17.290701987780583,
+    "scored_tokens": 32767,
+    "tokens": 32768,
+    "seconds": 54.9
+  },
+  {
+    "method": "hq",
+    "bits": 2,
+    "split": "K3/V1",
+    "fp16_layers": [
+      0,
+      1
+    ],
+    "slice": "first 32768",
+    "name": "tok32768_hq_2bit_skip01",
+    "ppl": 10.503010347857547,
+    "scored_tokens": 32767,
+    "tokens": 32768,
+    "seconds": 54.1
+  },
+  {
+    "method": "hq",
+    "bits": 2,
+    "split": "K3/V1",
+    "fp16_layers": [
+      0,
+      1,
+      2
+    ],
+    "slice": "first 32768",
+    "name": "tok32768_hq_2bit_skip012",
+    "ppl": 10.452418718933465,
+    "scored_tokens": 32767,
+    "tokens": 32768,
+    "seconds": 53.2
+  }
+]

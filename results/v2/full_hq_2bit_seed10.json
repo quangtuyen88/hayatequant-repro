@@ -1,0 +1,11 @@
+{
+  "method": "hq",
+  "bits": 2,
+  "seed": 10,
+  "slice": "full",
+  "name": "full_hq_2bit_seed10",
+  "ppl": 17.500570011523788,
+  "scored_tokens": 299077,
+  "tokens": 299078,
+  "seconds": 523.4
+}

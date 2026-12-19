@@ -47,9 +47,14 @@ def parse_args():
     p.add_argument("--dtype", default="bfloat16", choices=["bfloat16", "float16", "float32"])
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--tq-scale", default="rms", choices=["rms", "ls"],
+                   help="TQ scale: rms = s = fp16(s0) (paper Sec. 2, default); ls = earlier LS + reassignment reference")
+    p.add_argument("--tq-rotation", default="haar", choices=["haar", "rand_hadamard"])
     p.add_argument("--out", default="results/ppl_results")
     p.add_argument("--fp16-first-layers", type=int, default=0,
                    help="keep the first N layers' KV cache uncompressed (0 = quantize all layers)")
+    p.add_argument("--fp16-layers", default="",
+                   help="comma list of layer indices kept uncompressed, e.g. 2 or 0,1 (diagnostic)")
     p.add_argument("--check-only", action="store_true")
     return p.parse_args()
 
@@ -69,13 +74,15 @@ def make_cache(method, bits, head_dim, args):
     if method == "full":
         return FKC()
     n_fp = getattr(args, "fp16_first_layers", 0)
+    SKIP = tuple(int(x) for x in getattr(args, "fp16_layers", "").split(",") if x.strip() != "")
     if method == "tq":
-        return TQC(avg_bits=bits, head_dim=head_dim, seed=args.seed, fp16_first_layers=n_fp)
+        return TQC(avg_bits=bits, head_dim=head_dim, seed=args.seed, fp16_first_layers=n_fp, fp16_layers=SKIP,
+                   tq_scale=args.tq_scale, rotation=args.tq_rotation)
     if method == "hq_scalar":
-        return SQC(avg_bits=bits, head_dim=head_dim, split=args.hq_split, seed=args.seed, fp16_first_layers=n_fp)
+        return SQC(avg_bits=bits, head_dim=head_dim, split=args.hq_split, seed=args.seed, fp16_first_layers=n_fp, fp16_layers=SKIP)
     if method == "hq":
         return HQC(avg_bits=bits, head_dim=head_dim, split=args.hq_split, search=args.search, seed=args.seed,
-                   fp16_first_layers=n_fp)
+                   fp16_first_layers=n_fp, fp16_layers=SKIP)
     raise ValueError(method)
 
 
@@ -161,12 +168,15 @@ def main():
                    "seconds": round(time.time() - t, 1), **mem}
             if method == "hq":
                 row["split"], row["search"] = args.hq_split, args.search
+            if method == "tq":
+                row["tq_scale"], row["tq_rotation"] = args.tq_scale, args.tq_rotation
             rows.append(row)
             print(f"[result] {method} bits={bits} ppl={ppl:.4f} bytes/head/token={mem['bytes_per_head_token']} ({row['seconds']}s)", flush=True)
 
     meta = {"model": args.model, "dataset": args.dataset, "seq_len": args.seq_len, "stride": args.stride,
             "tokens": int(ids.shape[1]), "dtype": args.dtype, "device": device, "head_dim": head_dim,
-            "fp16_first_layers": args.fp16_first_layers, "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None}
+            "fp16_first_layers": args.fp16_first_layers, "fp16_layers": args.fp16_layers, "seed": args.seed,
+            "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None}
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out + ".json", "w") as f:
         json.dump({"meta": meta, "rows": rows}, f, indent=2)

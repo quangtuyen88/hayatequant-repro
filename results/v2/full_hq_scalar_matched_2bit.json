@@ -1,0 +1,11 @@
+{
+  "method": "hq_scalar_matched",
+  "bits": 2,
+  "split": "K3/V1",
+  "slice": "full",
+  "name": "full_hq_scalar_matched_2bit",
+  "ppl": 19.028591015139426,
+  "scored_tokens": 299077,
+  "tokens": 299078,
+  "seconds": 429.1
+}

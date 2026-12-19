@@ -63,9 +63,20 @@ def folded_rotation(d: int, b: int, seed: int) -> torch.Tensor:
     return B @ A
 
 
+def randomized_hadamard(d: int, seed: int) -> torch.Tensor:
+    """Randomized Hadamard transform H_d D_sigma / sqrt(d) (the TQ reference named in the rebuttal)."""
+    if d < 1 or (d & (d - 1)) != 0:
+        raise ValueError(f"Hadamard needs d a power of two, got {d}")
+    gen = torch.Generator().manual_seed(seed)
+    signs = torch.where(torch.rand(d, generator=gen, dtype=torch.float64) < 0.5, -1.0, 1.0)
+    return sylvester_hadamard(d) * signs.unsqueeze(0) / math.sqrt(d)
+
+
 def rotation_for_role(d: int, b: int, bits_per_coord: int, seed: int, rule: str = "paper") -> Tuple[torch.Tensor, str]:
     """Section 4.1: 'A role uses a dense Haar rotation at up to two code bits per coordinate
     and the folded hybrid transform above that rate.'"""
+    if rule == "rand_hadamard":
+        return randomized_hadamard(d, seed), "randomized_hadamard"
     if rule == "haar" or (rule == "paper" and bits_per_coord <= 2):
         return dense_haar_rotation(d, seed), "dense_haar"
     if rule in ("paper", "folded"):
@@ -294,6 +305,9 @@ class RoleCodec:
                 new[good] = (yr[good] * chat_r[good]).sum(1) / (cn_r[good] ** 2)
                 sls[redo] = new
             scale[ok] = sls[ok]
+        elif self.scale_rule == "rms":
+            # TQ as described in paper Section 2: store s = fp16(s0), s0 = ||y|| / sqrt(d); no refit
+            scale[nonzero] = s0[nonzero]
         else:
             raise ValueError(self.scale_rule)
         idx[~nonzero] = 0  # zero input stores index one (1-based) == 0 (0-based), scale zero
@@ -322,12 +336,14 @@ class KVCodec:
     kind 'hq'        : HayateQuant, b=2 joint codebooks, NC keys / LS+reassign values, paper rotation rule.
     kind 'hq_scalar' : matched scalar control (b=1) with the same split and NC/LS scales (rebuttal control).
     kind 'tq'        : scalar TurboQuant-style reconstruction reference, balanced bits, dense Haar,
-                       LS scale on both roles (our choice; the paper does not state TQ's scale rule).
+                       RMS scale s = fp16(s0) on both roles as stated in paper Section 2 (default
+                       tq_scale="rms"). tq_scale="ls" reproduces the earlier LS + reassignment
+                       reference; rotation="rand_hadamard" uses H_d D_sigma / sqrt(d).
     """
 
     def __init__(self, d: int, avg_bits: int, kind: str = "hq", split: str = "key_heavy",
                  search: str = "candidate", rotation: Optional[str] = None, seed: int = 0,
-                 tq_scale: str = "ls", **kw):
+                 tq_scale: str = "rms", **kw):
         self.d, self.avg_bits, self.kind, self.split = d, avg_bits, kind, split
         kb, vb = (ALLOC if split == "key_heavy" else BALANCED)[avg_bits]
         self.kbits, self.vbits = kb, vb
@@ -336,9 +352,17 @@ class KVCodec:
             self.key = RoleCodec(d, kb, "key", b=2, rotation=rot, seed=seed, search=search, **kw)
             self.value = RoleCodec(d, vb, "value", b=2, rotation=rot, seed=seed + 1, search=search, **kw)
         elif kind == "hq_scalar":
+            # Matched scalar control (rebuttal: "identical rotations"): b = 1 codebooks, but each role
+            # uses exactly the rotation HQ uses for that role at the same bit count (b = 2 folded
+            # rotation above 2 bits, dense Haar at <= 2 bits). Before 2026-12-19 the b = 1 folded
+            # rotation was used, which degenerates to a signed Hadamard transform.
             rot = rotation or "paper"
             self.key = RoleCodec(d, kb, "key", b=1, rotation=rot, seed=seed, **kw)
             self.value = RoleCodec(d, vb, "value", b=1, rotation=rot, seed=seed + 1, **kw)
+            for rc, rb, sd in ((self.key, kb, seed), (self.value, vb, seed + 1)):
+                W, kind_ = rotation_for_role(d, 2, rb, sd, rot)
+                rc.W = W.to(device=rc.W.device, dtype=torch.float32)
+                rc.rotation_kind = kind_
         elif kind == "tq":
             rot = rotation or "haar"
             self.kbits = self.vbits = avg_bits
@@ -383,7 +407,8 @@ def make_caches():
         kind = "hq"
 
         def __init__(self, avg_bits: int = 3, head_dim: int = 128, split: str = "key_heavy",
-                     search: str = "candidate", seed: int = 0, fp16_first_layers: int = 0, **kw):
+                     search: str = "candidate", seed: int = 0, fp16_first_layers: int = 0,
+                     fp16_layers=None, **kw):
             """fp16_first_layers: keep the KV cache of layers [0, fp16_first_layers) uncompressed
             (model precision, e.g. bf16/fp16). 0 = quantize every layer (paper's fixed HQ recipe)."""
             if fp16_first_layers < 0:
@@ -398,13 +423,15 @@ def make_caches():
             Cache.__init__(self, layer_class_to_replicate=Layer)
             self.avg_bits = avg_bits
             self.fp16_first_layers = int(fp16_first_layers)
+            # fp16_layers: explicit set of layer indices kept uncompressed (diagnostic), e.g. {2}
+            self.fp16_layers = set(int(i) for i in (fp16_layers or ()))
 
         def update(self, key_states, value_states, layer_idx, *args, **kwargs):
             if self.layer_class_to_replicate is not None:
                 while len(self.layers) <= layer_idx:
                     self.layers.append(self.layer_class_to_replicate())
             layer = self.layers[layer_idx]
-            if layer_idx < self.fp16_first_layers:
+            if layer_idx < self.fp16_first_layers or layer_idx in self.fp16_layers:
                 saved, layer.codec = layer.codec, None
                 try:
                     return Cache.update(self, key_states, value_states, layer_idx, *args, **kwargs)

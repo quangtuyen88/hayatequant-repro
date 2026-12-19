@@ -168,12 +168,40 @@ def test_joint_beats_matched_scalar(data, avg):
 
 
 def test_b1_block_codec_equals_scalar_path():
-    # Proposition B.1: b = 1 recovers the scalar codec
+    # Proposition B.1: b = 1 block coding equals independent per-coordinate scalar quantization.
+    # Checked against an independent scalar reference (per-coordinate nearest level via broadcasting),
+    # not against a second call of the same code.
     a = hq.RoleCodec(128, 3, "key", b=1, rotation="haar", seed=0)
-    b = hq.RoleCodec(128, 3, "key", b=1, rotation="haar", seed=0)
     x = gaussian(100)
-    assert torch.equal(a.encode(x).idx, b.encode(x).idx)
+    e = a.encode(x)
+    y = x.float() @ a.W.T
+    z = y / (x.float().norm(dim=1, keepdim=True) / 128 ** 0.5)
+    levels = a.C[:, 0]
+    ref = (z.unsqueeze(-1) - levels).abs().argmin(dim=-1)
+    assert torch.equal(e.idx, ref)
     assert a.C.shape == (8, 1)
+
+
+def test_matched_scalar_control_uses_hq_rotations():
+    for avg, split in ((2, "key_heavy"), (3, "key_heavy"), (3, "balanced"), (4, "key_heavy")):
+        j = hq.KVCodec(128, avg, kind="hq", split=split)
+        s = hq.KVCodec(128, avg, kind="hq_scalar", split=split)
+        assert torch.equal(j.key.W, s.key.W), (avg, split, "key")
+        assert torch.equal(j.value.W, s.value.W), (avg, split, "value")
+        assert s.key.b == 1 and s.value.b == 1
+
+
+def test_tq_rms_scale_is_s0():
+    tq = hq.KVCodec(128, 2, kind="tq")
+    assert tq.key.scale_rule == "rms" and tq.value.scale_rule == "rms"
+    x = gaussian(200)
+    e = tq.key.encode(x)
+    s0 = x.float().norm(dim=1) / 128 ** 0.5
+    assert torch.allclose(e.scale, s0.to(torch.float16).float(), atol=0, rtol=1e-6)
+    rh = hq.KVCodec(128, 2, kind="tq", rotation="rand_hadamard")
+    assert rh.key.rotation_kind == "randomized_hadamard"
+    W = rh.key.W.double()
+    assert float((W @ W.T - torch.eye(128, dtype=W.dtype)).abs().max()) < 1e-5
 
 
 # ------------------------------------------------------------------ HF cache end-to-end (random tiny Qwen3, no download)
